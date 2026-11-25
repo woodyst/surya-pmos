@@ -34,10 +34,18 @@ log() { logger -t sim-ranura "$*"; echo "sim-ranura: $*"; }
 # ⚠️ En el arranque el UIM responde varios segundos antes de que el modem haya leido la
 #    tarjeta: la consulta funciona pero no lista ninguna aplicacion, y el guion se iba sin
 #    hacer nada ("no encuentro el AID"). Medido el 2026-08-19 en el primer intento.
-t=0
+# Sin tarjeta (todas las ranuras 'absent' 15 s seguidos) no hay nada que esperar: antes se
+# agotaban los 90 s en cada arranque sin SIM, y con ellos se retrasaban multi-user.target y
+# todo lo que va detras. Se registra cada cambio de estado de las ranuras.
+t=0; vacias=0; antes=""
 while [ $t -lt 90 ]; do
   CARD=$(qmicli -d $D --uim-get-card-status 2>/dev/null)
   echo "$CARD" | grep -q "Application type" && break
+  est=$(echo "$CARD" | sed -n "s/.*Card state: '\([^']*\)'.*/\1/p" | tr '\n' ' ')
+  [ "$est" != "$antes" ] && log "${t}s: ranuras: ${est:-sin respuesta}"; antes=$est
+  if [ -n "$est" ] && [ -z "$(echo $est | tr ' ' '\n' | grep -vx absent)" ]; then
+    vacias=$((vacias+3)); [ $vacias -ge 15 ] && { log "ninguna ranura tiene tarjeta (${t}s): no hago nada"; exit 0; }
+  else vacias=0; fi
   sleep 3; t=$((t+3))
 done
 if [ $t -ge 90 ]; then log "el modem no ha leido ninguna tarjeta tras ${t}s: no hago nada"; exit 0; fi
