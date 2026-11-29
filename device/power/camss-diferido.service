@@ -15,7 +15,6 @@ Wants=multi-user.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStartPre=/bin/sleep 10
 ExecStart=/sbin/modprobe -q qcom_camss
 # ⚠️⚠️ Y LOS SENSORES. Antes los cargaba audio-diferido.service, que se desactivo
 #    el 2026-08-22 por estar SUPERADO para el audio -- sin caer en que tambien
