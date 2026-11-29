@@ -4,7 +4,7 @@ maintainer="Danila Tikhonov <danila@jiaxyga.com>"
 _flavor="postmarketos-qcom-sm7150"
 pkgname=linux-$_flavor
 pkgver=7.1_rc3
-pkgrel=93
+pkgrel=94
 pkgdesc="Mainline Kernel fork for SM7150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -174,6 +174,7 @@ source="
 	0138-misc-fastrpc-give-remote-heap-memory-back-to-HLOS-before-freeing-it.patch
 	0139-ASoC-qdsp6-q6voice-mute-the-call-uplink-in-the-DSP.patch
 	0140-ASoC-qdsp6-q6voice-switch-the-calibration-set-with-the-device.patch
+	0141-arm64-dts-qcom-sm7150-use-aggre2_noc-for-the-QUP-wrapper-1-masters.patch
 "
 builddir="$srcdir/linux-$_tag"
 
@@ -351,4 +352,5 @@ dec0b00fa5ec4202247ea20a9d1b20a00c66f0626575c63df9925578683b6e6d1b6182e488e66d18
 ae19cb70ab283285b6938af5854e51659637dced3e5dfe25370ec4e71ab4ae2429c8cd93a9f91ad033f23f96497b420a49af3d0438fbd05d599e1c5c14cb6f74  0138-misc-fastrpc-give-remote-heap-memory-back-to-HLOS-before-freeing-it.patch
 fa885903a25b12067f01ff36ca6cbb5dc2b3da86e2524ac0c34fc7f21f6956a0324f1a84a1c953f17d959b1664b83b3e3f301164c95463c92adb8bd83debaf09  0139-ASoC-qdsp6-q6voice-mute-the-call-uplink-in-the-DSP.patch
 db5c833f3d6915095d2cb13648f7903275f2162a88083780680acae01084f327ec7bc959fb4016f26e2906f3a4152a90f7d854e6a20a59120e62086e7d5754e2  0140-ASoC-qdsp6-q6voice-switch-the-calibration-set-with-the-device.patch
+43c177271647588680d15d1fe636ba6875666a8e8b71384b865d8aa1c3d5d5737fbf3185f6f369272eb7b7535cf128e8eb90675fca76bb635bbc613020c06a6a  0141-arm64-dts-qcom-sm7150-use-aggre2_noc-for-the-QUP-wrapper-1-masters.patch
 "

@@ -1,0 +1,198 @@
+From: Luma surya port
+Subject: [PATCH] arm64: dts: qcom: sm7150: use aggre2_noc for the QUP wrapper 1 masters
+
+MASTER_QUP_1 is an aggre2_noc index, but the wrapper 1 engines name it on
+aggre1_noc, where index 2 is MASTER_TSIF. Their QUP core and memory votes
+land on qhm_tsif, so the QUP0 BCM only gets wrapper 0 votes. Once the
+interconnect providers sync (the last consumer, camss, has probed), the
+QUP0 BCM can drop to zero while wrapper 1 (here the serial console) is
+active, and the SoC hangs: on the POCO X3 NFC within seconds of the USB
+controller runtime-suspending, and at every shutdown.
+
+Same bug as sm7150-mainline/linux pull request 66.
+---
+diff --git a/arch/arm64/boot/dts/qcom/sm7150.dtsi b/arch/arm64/boot/dts/qcom/sm7150.dtsi
+index 98afc0a0df03..a74bfd2c164f 100644
+--- a/arch/arm64/boot/dts/qcom/sm7150.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm7150.dtsi
+@@ -1438,11 +1438,11 @@ i2c6: i2c@a80000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				required-opps = <&rpmhpd_opp_low_svs>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1474,11 +1474,11 @@ spi6: spi@a80000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				operating-points-v2 = <&qup_opp_table>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1511,11 +1511,11 @@ i2c7: i2c@a84000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				required-opps = <&rpmhpd_opp_low_svs>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1547,11 +1547,11 @@ spi7: spi@a84000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				operating-points-v2 = <&qup_opp_table>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1584,11 +1584,11 @@ i2c8: i2c@a88000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				required-opps = <&rpmhpd_opp_low_svs>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1620,11 +1620,11 @@ spi8: spi@a88000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				operating-points-v2 = <&qup_opp_table>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1657,7 +1657,7 @@ uart8: serial@a88000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				operating-points-v2 = <&qup_opp_table>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&system_noc A1NOC_SNOC_MAS QCOM_ICC_TAG_ALWAYS
+ 						 &gem_noc SLAVE_LLCC QCOM_ICC_TAG_ALWAYS>;
+@@ -1682,11 +1682,11 @@ i2c9: i2c@a8c000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				required-opps = <&rpmhpd_opp_low_svs>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1718,11 +1718,11 @@ i2c10: i2c@a90000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				required-opps = <&rpmhpd_opp_low_svs>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1754,11 +1754,11 @@ spi10: spi@a90000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				operating-points-v2 = <&qup_opp_table>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1791,7 +1791,7 @@ uart10: serial@a90000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				operating-points-v2 = <&qup_opp_table>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&system_noc A1NOC_SNOC_MAS QCOM_ICC_TAG_ALWAYS
+ 						 &gem_noc SLAVE_LLCC QCOM_ICC_TAG_ALWAYS>;
+@@ -1816,11 +1816,11 @@ i2c11: i2c@a94000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				required-opps = <&rpmhpd_opp_low_svs>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1852,11 +1852,11 @@ spi11: spi@a94000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				operating-points-v2 = <&qup_opp_table>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+-						<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++						<&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+ 				interconnect-names = "qup-core",
+ 						     "qup-config",
+@@ -1889,7 +1889,7 @@ uart11: serial@a94000 {
+ 				power-domains = <&rpmhpd RPMHPD_CX>;
+ 				operating-points-v2 = <&qup_opp_table>;
+ 
+-				interconnects = <&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
++				interconnects = <&aggre2_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+ 						 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>,
+ 						<&system_noc A1NOC_SNOC_MAS QCOM_ICC_TAG_ALWAYS
+ 						 &gem_noc SLAVE_LLCC QCOM_ICC_TAG_ALWAYS>;
