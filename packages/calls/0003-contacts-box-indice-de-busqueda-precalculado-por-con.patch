@@ -1,7 +1,7 @@
-From fd6617086dd7c875beff9f5f18b106b754434568 Mon Sep 17 00:00:00 2001
+From ff31bafcf976dd291a9a9f7b474edd24d576c592 Mon Sep 17 00:00:00 2001
 From: spacewar <x@x>
 Date: Tue, 10 Nov 2026 14:42:31 +0100
-Subject: [PATCH 1/3] contacts-box: indice de busqueda precalculado por
+Subject: [PATCH 3/6] contacts-box: indice de busqueda precalculado por
  contacto
 
 Cada tecla filtraba con Folks SimpleQuery sobre ~2500 contactos, y el campo
@@ -13,11 +13,11 @@ por contacto en cada tecla.
 
 Mantiene el filtrado incremental (0001) y el minimo de 3 caracteres (0002).
 ---
- src/calls-contacts-box.c | 261 +++++++++++++++++++++++++++++++++++++--
- 1 file changed, 251 insertions(+), 10 deletions(-)
+ src/calls-contacts-box.c | 265 +++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 255 insertions(+), 10 deletions(-)
 
 diff --git a/src/calls-contacts-box.c b/src/calls-contacts-box.c
-index 3aca51a..2bcd0d2 100644
+index 3aca51a..72bf509 100644
 --- a/src/calls-contacts-box.c
 +++ b/src/calls-contacts-box.c
 @@ -30,6 +30,7 @@
@@ -47,7 +47,7 @@ index 3aca51a..2bcd0d2 100644
  };
  
  /* No filtrar hasta que la busqueda tenga al menos estos caracteres (sin contar
-@@ -58,6 +67,197 @@ struct _CallsContactsBox {
+@@ -58,6 +67,201 @@ struct _CallsContactsBox {
  
  G_DEFINE_TYPE (CallsContactsBox, calls_contacts_box, ADW_TYPE_BIN);
  
@@ -164,7 +164,8 @@ index 3aca51a..2bcd0d2 100644
 +      guint i;
 +
 +      for (i = 0; i < n; i++) {
-+        g_autoptr (FolksAbstractFieldDetails) detail = gee_list_get (aliases, i);
++        /* gee_list_get tambien presta (transfer none en libgee nuevo). */
++        FolksAbstractFieldDetails *detail = gee_list_get (aliases, i);
 +
 +        append_property_value (text, NULL, detail);
 +      }
@@ -201,7 +202,10 @@ index 3aca51a..2bcd0d2 100644
 +    if (phone_numbers) {
 +      iter = gee_iterable_iterator (GEE_ITERABLE (phone_numbers));
 +      while (gee_iterator_next (iter)) {
-+        g_autoptr (FolksAbstractFieldDetails) detail = gee_iterator_get (iter);
++        /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++         * antes era transfer full y el autoptr la liberaba: doble unref y
++         * uso de memoria libre (basura en pantalla). */
++        FolksAbstractFieldDetails *detail = gee_iterator_get (iter);
 +        g_autofree gchar *normalised = NULL;
 +
 +        if (!FOLKS_IS_PHONE_FIELD_DETAILS (detail))
@@ -245,7 +249,7 @@ index 3aca51a..2bcd0d2 100644
  static void
  search_changed_cb (CallsContactsBox *self,
                     GtkEntry         *entry)
-@@ -73,19 +273,45 @@ search_changed_cb (CallsContactsBox *self,
+@@ -73,19 +277,45 @@ search_changed_cb (CallsContactsBox *self,
      return;
  
    self->filtering = filtering;
@@ -294,7 +298,7 @@ index 3aca51a..2bcd0d2 100644
  }
  
  
-@@ -131,11 +357,22 @@ contacts_provider_added (CallsContactsBox *self,
+@@ -131,11 +361,22 @@ contacts_provider_added (CallsContactsBox *self,
  {
    g_list_store_append (G_LIST_STORE (self->contacts_list), individual);
  
@@ -317,7 +321,7 @@ index 3aca51a..2bcd0d2 100644
  }
  
  static void
-@@ -143,6 +380,9 @@ contacts_provider_removed (CallsContactsBox *self,
+@@ -143,6 +384,9 @@ contacts_provider_removed (CallsContactsBox *self,
                             FolksIndividual  *individual)
  {
    guint position;
@@ -327,7 +331,7 @@ index 3aca51a..2bcd0d2 100644
    while (g_list_store_find (G_LIST_STORE (self->contacts_list), individual, &position)) {
      g_list_store_remove(G_LIST_STORE (self->contacts_list), position);
    }
-@@ -180,6 +420,9 @@ calls_contacts_box_dispose (GObject *object)
+@@ -180,6 +424,9 @@ calls_contacts_box_dispose (GObject *object)
  
    GtkWidget *child = self->child;
  
@@ -337,7 +341,7 @@ index 3aca51a..2bcd0d2 100644
    g_clear_pointer (&child, gtk_widget_unparent);
  }
  
-@@ -209,11 +452,6 @@ calls_contacts_box_init (CallsContactsBox *self)
+@@ -209,11 +456,6 @@ calls_contacts_box_init (CallsContactsBox *self)
    GtkFilterListModel *filtered_contacts;
  
    g_autoptr (GeeCollection) individuals = NULL;
@@ -349,7 +353,7 @@ index 3aca51a..2bcd0d2 100644
  
    gtk_widget_init_template (GTK_WIDGET (self));
  
-@@ -222,7 +460,10 @@ calls_contacts_box_init (CallsContactsBox *self)
+@@ -222,7 +464,10 @@ calls_contacts_box_init (CallsContactsBox *self)
    self->contacts_sorter = gtk_custom_sorter_new ((GCompareDataFunc) contacts_sort_func, NULL, NULL);
    sorted_contacts = gtk_sort_list_model_new (G_LIST_MODEL (g_object_ref (self->contacts_list)), GTK_SORTER (g_object_ref (self->contacts_sorter)));
  
@@ -361,3 +365,6 @@ index 3aca51a..2bcd0d2 100644
    self->search_filter = gtk_custom_filter_new ((GtkCustomFilterFunc) contacts_filter_func, self, NULL);
    filtered_contacts = gtk_filter_list_model_new (G_LIST_MODEL (sorted_contacts), GTK_FILTER (g_object_ref (self->search_filter)));
  
+-- 
+2.43.0
+

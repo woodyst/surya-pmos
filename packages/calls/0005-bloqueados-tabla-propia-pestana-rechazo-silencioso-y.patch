@@ -1,7 +1,7 @@
-From 073d41abbfacea2e2a2ca9260e8da191f04e0447 Mon Sep 17 00:00:00 2001
+From 010514321df2c037360fec8eea3b12f7010a340c Mon Sep 17 00:00:00 2001
 From: spacewar <x@x>
 Date: Tue, 10 Nov 2026 15:16:09 +0100
-Subject: [PATCH 3/3] bloqueados: tabla propia, pestana, rechazo silencioso y
+Subject: [PATCH 5/6] bloqueados: tabla propia, pestana, rechazo silencioso y
  nota en observaciones
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -27,7 +27,7 @@ Spec S3 (odd/tasks/llamadas-contactos.md), decisiones del usuario del Log L5:
 Comparacion de numeros por E.PhoneNumber (LOCALREGION): normalizado o
 crudo exacto; solo ese numero, no el contacto entero.
 ---
- src/calls-blocked-box.c     | 664 ++++++++++++++++++++++++++++++
+ src/calls-blocked-box.c     | 676 ++++++++++++++++++++++++++++++
  src/calls-blocked-box.h     |  18 +
  src/calls-blocked-store.c   | 796 ++++++++++++++++++++++++++++++++++++
  src/calls-blocked-store.h   |  45 ++
@@ -40,7 +40,7 @@ crudo exacto; solo ese numero, no el contacto entero.
  src/calls-ui-call-data.h    |   6 +
  src/meson.build             |   2 +
  src/ui/call-record-row.ui   |   6 +
- 13 files changed, 1633 insertions(+), 2 deletions(-)
+ 13 files changed, 1645 insertions(+), 2 deletions(-)
  create mode 100644 src/calls-blocked-box.c
  create mode 100644 src/calls-blocked-box.h
  create mode 100644 src/calls-blocked-store.c
@@ -48,10 +48,10 @@ crudo exacto; solo ese numero, no el contacto entero.
 
 diff --git a/src/calls-blocked-box.c b/src/calls-blocked-box.c
 new file mode 100644
-index 0000000..5983694
+index 0000000..7e91c2a
 --- /dev/null
 +++ b/src/calls-blocked-box.c
-@@ -0,0 +1,664 @@
+@@ -0,0 +1,676 @@
 +/* calls-blocked-box.c
 + *
 + * Copyright 2026 spacewar
@@ -111,7 +111,10 @@ index 0000000..5983694
 +  iter = gee_iterable_iterator (GEE_ITERABLE (personas));
 +  while (gee_iterator_next (iter)) {
 +    /* FolksAbstractPersona no tiene autoptr en este folks; FolksPersona si. */
-+    g_autoptr (FolksPersona) persona = gee_iterator_get (iter);
++    /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++     * antes era transfer full y el autoptr la liberaba: doble unref y
++     * uso de memoria libre (basura en pantalla). */
++    FolksPersona *persona = gee_iterator_get (iter);
 +    gboolean read_only = TRUE;
 +    GeeSet *notes;
 +    GeeIterator *notes_iter;
@@ -133,7 +136,10 @@ index 0000000..5983694
 +
 +    notes_iter = gee_iterable_iterator (GEE_ITERABLE (notes));
 +    while (gee_iterator_next (notes_iter)) {
-+      g_autoptr (FolksNoteFieldDetails) note = gee_iterator_get (notes_iter);
++      /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++       * antes era transfer full y el autoptr la liberaba: doble unref y
++       * uso de memoria libre (basura en pantalla). */
++      FolksNoteFieldDetails *note = gee_iterator_get (notes_iter);
 +      g_autofree char *value = NULL;
 +
 +      if (!G_IS_OBJECT (note) ||
@@ -221,7 +227,10 @@ index 0000000..5983694
 +
 +  iter = gee_iterable_iterator (GEE_ITERABLE (individuals));
 +  while (gee_iterator_next (iter)) {
-+    g_autoptr (FolksIndividual) individual = gee_iterator_get (iter);
++    /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++     * antes era transfer full y el autoptr la liberaba: doble unref y
++     * uso de memoria libre (basura en pantalla). */
++    FolksIndividual *individual = gee_iterator_get (iter);
 +    g_autoptr (GeeSet) phones = NULL;
 +    GeeIterator *phone_iter;
 +
@@ -231,7 +240,10 @@ index 0000000..5983694
 +
 +    phone_iter = gee_iterable_iterator (GEE_ITERABLE (phones));
 +    while (gee_iterator_next (phone_iter)) {
-+      g_autoptr (FolksAbstractFieldDetails) detail = gee_iterator_get (phone_iter);
++      /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++       * antes era transfer full y el autoptr la liberaba: doble unref y
++       * uso de memoria libre (basura en pantalla). */
++      FolksAbstractFieldDetails *detail = gee_iterator_get (phone_iter);
 +      g_autofree char *raw = NULL;
 +      g_autofree char *norm = NULL;
 +      gboolean match = FALSE;
@@ -1659,7 +1671,7 @@ index dec70d7..825f0f7 100644
  
  
 diff --git a/src/calls-contacts-box.c b/src/calls-contacts-box.c
-index 2bcd0d2..09d0a88 100644
+index 72bf509..9f6ac64 100644
 --- a/src/calls-contacts-box.c
 +++ b/src/calls-contacts-box.c
 @@ -31,6 +31,11 @@
@@ -1846,3 +1858,6 @@ index 811a064..f7fd62f 100644
      </section>
    </menu>
  </interface>
+-- 
+2.43.0
+

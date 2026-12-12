@@ -1,6 +1,25 @@
---- a/src/calls-contacts-box.c	2026-09-21 11:59:27.943241953 +0200
-+++ b/src/calls-contacts-box.c	2026-09-21 11:59:28.029907761 +0200
-@@ -45,19 +45,35 @@
+From 5a0a4cb4c3c0fcdf833967f8b5bde26c6fab4215 Mon Sep 17 00:00:00 2001
+From: Eduardo Garcia-Madico Portabella <woodyst@gmail.com>
+Date: Mon, 21 Sep 2026 12:00:00 +0200
+Subject: [PATCH 2/6] contacts-box: no filtrar hasta que la busqueda tenga 3
+ caracteres
+
+Con una o dos letras casan cientos de contactos, y filtrar y pintar todas
+esas filas en cada pulsacion era el peor caso del buscador (hasta ~25 s por
+letra con ~2500 contactos) sin ayudar a encontrar a nadie. Por debajo de 3
+caracteres (sin contar los espacios de los extremos) la lista se queda
+entera, como sin busqueda, y pasar de una a dos letras no refiltra nada.
+Al llegar a 3 filtra como siempre; al volver a bajar de 3 se ve de nuevo
+la lista completa.
+---
+ src/calls-contacts-box.c | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/src/calls-contacts-box.c b/src/calls-contacts-box.c
+index 0ab0f32..3aca51a 100644
+--- a/src/calls-contacts-box.c
++++ b/src/calls-contacts-box.c
+@@ -45,19 +45,35 @@ struct _CallsContactsBox {
    GtkCustomSorter  *contacts_sorter;
    FolksSimpleQuery *search_query;
    GtkCustomFilter  *search_filter;
@@ -39,7 +58,7 @@
  
    gtk_filter_changed (GTK_FILTER (self->search_filter), GTK_FILTER_CHANGE_DIFFERENT);
  }
-@@ -66,6 +82,9 @@
+@@ -66,6 +82,9 @@ static gboolean
  contacts_filter_func (FolksIndividual *item,
                        CallsContactsBox *self)
  {
@@ -49,3 +68,6 @@
    return folks_query_is_match (FOLKS_QUERY (self->search_query), item) > 0;
  }
  
+-- 
+2.43.0
+

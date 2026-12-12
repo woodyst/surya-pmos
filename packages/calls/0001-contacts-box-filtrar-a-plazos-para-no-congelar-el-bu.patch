@@ -1,3 +1,24 @@
+From d79b08f37e352a64943fe7b9d44f779d2722ba33 Mon Sep 17 00:00:00 2001
+From: Eduardo Garcia-Madico Portabella <woodyst@gmail.com>
+Date: Thu, 3 Sep 2026 17:23:51 +0200
+Subject: [PATCH 1/6] contacts-box: filtrar a plazos para no congelar el
+ buscador
+
+Con 2556 contactos, escribir en el buscador congela el bucle principal
+hasta ~25 s por tecla. GtkListBox crea una fila (avatar + un boton por
+numero) por cada resultado que llega del modelo, y GtkFilterListModel
+re-filtra y reemite todo de una tacada en cada pulsacion. incremental
+reparte ese trabajo en ratos ociosos (tandas de 512 por idle) y devuelve
+el control al bucle principal.
+
+Mismo arreglo que en gnome-contacts (0002-incremental), medido en vivo:
+el congelado bajo de ~1050 ms a ~340 ms por pulsacion.
+---
+ src/calls-contacts-box.c | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/src/calls-contacts-box.c b/src/calls-contacts-box.c
+index 064bb5f..0ab0f32 100644
 --- a/src/calls-contacts-box.c
 +++ b/src/calls-contacts-box.c
 @@ -207,6 +207,23 @@ calls_contacts_box_init (CallsContactsBox *self)

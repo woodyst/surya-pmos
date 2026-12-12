@@ -6,7 +6,9 @@ pkgver=50.0
 # `apk upgrade` sin avisar; con r100 no. Mismo criterio que spacewar (spacewar/packages/calls).
 # 2026-10-15: r101 suma 0003 (búsqueda por índice precalculado), 0004 (estrella de favorito) y
 # 0005 (números bloqueados). Parches idénticos a spacewar; función en spacewar odd/tasks/llamadas-contactos.md.
-pkgrel=101
+# 2026-12-12: r102 suma 0006: pestana de contactos en GtkListView virtualizado
+#   (backport del 0004 de spacewar 51.1; medido en epo2: congelados de 12-20 s al buscar).
+pkgrel=102
 pkgdesc="Phone dialer and call handler"
 url="https://gitlab.gnome.org/GNOME/calls"
 arch="all"
@@ -42,11 +44,12 @@ makedepends="
 	"
 subpackages="$pkgname-doc $pkgname-dbg $pkgname-lang $pkgname-systemd"
 source="https://download.gnome.org/sources/calls/${pkgver%%.*}/calls-$pkgver.tar.xz
-	0001-contacts-box-filtrar-a-plazos-para-no-congelar-el-buscador.patch
-	0002-contacts-box-no-filtrar-hasta-tres-caracteres.patch
-	0003-contacts-box-indice-de-busqueda-precalculado.patch
-	0004-contacts-row-estrella-de-favorito-compartida.patch
-	0005-bloqueados-tabla-pestana-rechazo-y-nota-eds.patch
+	0001-contacts-box-filtrar-a-plazos-para-no-congelar-el-bu.patch
+	0002-contacts-box-no-filtrar-hasta-que-la-busqueda-tenga-.patch
+	0003-contacts-box-indice-de-busqueda-precalculado-por-con.patch
+	0004-contacts-row-estrella-de-favorito-compartida-con-la-.patch
+	0005-bloqueados-tabla-propia-pestana-rechazo-silencioso-y.patch
+	0006-contacts-pestana-de-contactos-en-GtkListView-virtual.patch
 	"
 options="!check" # Requires running Wayland compositor
 
@@ -67,10 +70,11 @@ package() {
 }
 
 sha512sums="
-6360da21cfc33b4f101e3c8c2e137bbba706ed5c490cf38aa1a0e65363e85183593b5f54db5b8dabc10213326c1842ac2add376a3bec656ebdc3909f2d165e89  calls-50.0.tar.xz
-9ba1fc6f3021e145063c61fa459e8bb5c71babbe9e9b4d6fa4b256908e30a620c33c3937c9e542de7b420989d1f1af9c249579fedaf44dae45405d8a3be81711  0001-contacts-box-filtrar-a-plazos-para-no-congelar-el-buscador.patch
-0556b03de247d00f6a01738b292666d22bcf5c6f88fd3d79fcb164f3673174c406e473df472b8578295bed38c70b540cf14f92697eb10d0c31d0e54d367bb766  0002-contacts-box-no-filtrar-hasta-tres-caracteres.patch
-46070583057efdb8bc1cfc097bc1d1aaa2ee2ef729ceca0f790e202441869bc961f360ec97d32dd293c4574cc6bc20d32a86527acaacbef4486f60cb8c515cde  0003-contacts-box-indice-de-busqueda-precalculado.patch
-bc38fdf618eac5318654d7cab688640733c7c647bc653999e10a9d9acb1ab0b9b1b08ff6587d3d96a640812d547795184a9600595e446735f38411a457b3dcbb  0004-contacts-row-estrella-de-favorito-compartida.patch
-e6794e50c48acaac05f51a1a8e8c28843b3dac93937a950da8b8739d799ac1fead87e143b3ee806db98e59b26f8c1e9015522fa6558323bd1e34ae052fe35650  0005-bloqueados-tabla-pestana-rechazo-y-nota-eds.patch
+a3a4c3bc23a073f519142dae7e5dceb73a04340aab34fe3a6a78c25a1e07247d25008e370f380bc765ef8c67b4a21f5e4906b80b92c04006a55da84ae5c42445	calls-50.0.tar.xz
+29e2c83df2b33858f5064d3f443964938c2a4fe456a8f98894b132698531f0e3d41861cf46201b279a004577dc7dc8bd8b31ac80b6cad3c52f5d8169db0ff9ff	0001-contacts-box-filtrar-a-plazos-para-no-congelar-el-bu.patch
+107dd4ce36ca39893681483e3ddf31c51e96786512e7e95e7d22d108bde9b8f58757beab15ceba6e95b05401f7e5061d0a21d91072e673e7e766c05174af715b	0002-contacts-box-no-filtrar-hasta-que-la-busqueda-tenga-.patch
+491f6b42f11ad0c728eb73efb7ec60ef8fbf6284c1286af01eec48b0d06c28bdc8c8682c6dca165ce9700954404f9e77c65eeb663bb72b4192bf65665871d09f	0003-contacts-box-indice-de-busqueda-precalculado-por-con.patch
+bf800cc6791dadbe05af6de938b96770b0f4aca3babbdc03c028ee9ea9504acdfff47bbb0ba1450318aa213fd3f7c60de2992cd4ddd114ae5319c64291782962	0004-contacts-row-estrella-de-favorito-compartida-con-la-.patch
+88432bce8d3474a2a9997bffd36b40dab19bea28f737d2f6034303f146405c70430a22d5e2ccb62e9988441af2d366da62a62f50bc98a794a2ad1655c8e702a6	0005-bloqueados-tabla-propia-pestana-rechazo-silencioso-y.patch
+41483f32b8356c2fd27e5ae9617dc06040ab8d085641caeafb57d7a5c6bf055ffcc41ea0530f6e037a4e558d285b30e53f51fa09136912669d4b592c73e613f6	0006-contacts-pestana-de-contactos-en-GtkListView-virtual.patch
 "

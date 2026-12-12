@@ -1,7 +1,7 @@
-From 5ef10f680fc107a242eef6cc5270f64ff2b0a2d4 Mon Sep 17 00:00:00 2001
+From 82c09a8725fd4a86d11ae54429248ec9a297d318 Mon Sep 17 00:00:00 2001
 From: spacewar <x@x>
 Date: Tue, 10 Nov 2026 14:46:03 +0100
-Subject: [PATCH 2/3] contacts-row: estrella de favorito compartida con la
+Subject: [PATCH 4/6] contacts-row: estrella de favorito compartida con la
  agenda
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -13,12 +13,12 @@ cada fila gana un boton plano starred/non-starred a la derecha del nombre
 Escribe Individual.is-favourite via folks, la misma propiedad que usa la
 agenda (starred de EDS): un estado, dos apps. El notify refresca en ambas.
 ---
- src/calls-contacts-row.c | 55 ++++++++++++++++++++++++++++++++++++++++
- src/ui/contacts-row.ui   | 16 ++++++++++++
- 2 files changed, 71 insertions(+)
+ src/calls-contacts-row.c | 60 +++++++++++++++++++++++++++++++++++++++-
+ src/ui/contacts-row.ui   | 16 +++++++++++
+ 2 files changed, 75 insertions(+), 1 deletion(-)
 
 diff --git a/src/calls-contacts-row.c b/src/calls-contacts-row.c
-index f8845a9..35f78ea 100644
+index f8845a9..c30cce0 100644
 --- a/src/calls-contacts-row.c
 +++ b/src/calls-contacts-row.c
 @@ -22,6 +22,7 @@ struct _CallsContactsRow {
@@ -29,7 +29,19 @@ index f8845a9..35f78ea 100644
  
    gint             n_phonenumbers;
  
-@@ -87,6 +88,47 @@ phone_numbers_changed_cb (CallsContactsRow *self)
+@@ -75,7 +76,10 @@ phone_numbers_changed_cb (CallsContactsRow *self)
+   phone_iter = gee_iterable_iterator (GEE_ITERABLE (phone_numbers));
+ 
+   while (gee_iterator_next (phone_iter)) {
+-    g_autoptr (FolksAbstractFieldDetails) detail = gee_iterator_get (phone_iter);
++    /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++     * antes era transfer full y el autoptr la liberaba: doble unref y
++     * uso de memoria libre (basura en pantalla). */
++    FolksAbstractFieldDetails *detail = gee_iterator_get (phone_iter);
+ 
+     if (FOLKS_IS_PHONE_FIELD_DETAILS (detail)) {
+       FolksPhoneFieldDetails *phone = FOLKS_PHONE_FIELD_DETAILS (detail);
+@@ -87,6 +91,47 @@ phone_numbers_changed_cb (CallsContactsRow *self)
    }
  }
  
@@ -77,7 +89,7 @@ index f8845a9..35f78ea 100644
  static void
  avatar_changed_cb (CallsContactsRow *self)
  {
-@@ -139,6 +181,7 @@ calls_contacts_row_class_init (CallsContactsRowClass *klass)
+@@ -139,6 +184,7 @@ calls_contacts_row_class_init (CallsContactsRowClass *klass)
    gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, avatar);
    gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, title);
    gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, grid);
@@ -85,7 +97,7 @@ index f8845a9..35f78ea 100644
  }
  
  static void
-@@ -175,6 +218,18 @@ calls_contacts_row_new (FolksIndividual *item)
+@@ -175,6 +221,18 @@ calls_contacts_row_new (FolksIndividual *item)
                             G_CALLBACK (avatar_changed_cb),
                             self, G_CONNECT_SWAPPED);
  
@@ -131,3 +143,6 @@ index 0e1b87d..72259e9 100644
        </object>
      </property>
    </template>
+-- 
+2.43.0
+

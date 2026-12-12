@@ -1,0 +1,475 @@
+From 92593b7c07f22dec824c045db76e0fb08f0c6a8a Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Eduardo=20Garc=C3=ADa-M=C3=A1dico=20Portabella?=
+ <woodyst@gmail.com>
+Date: Sat, 12 Dec 2026 13:50:26 +0100
+Subject: [PATCH 6/6] contacts: pestana de contactos en GtkListView
+ virtualizado (backport 50.0)
+
+Mismo cambio que el 0004 de 51.1 (spacewar): el GtkListBox creaba una
+fila por cada acierto y congelaba el buscador; GtkListView + factoria
+senalada con filas reutilizables (bind/unbind), GtkStack empty/list y
+separador CSS. Se conserva el indice de busqueda precalculado (0003),
+el minimo de 3 caracteres (0002) y el favorito compartido (0004).
+---
+ src/calls-contacts-box.c | 110 ++++++++++++++++++++++-------------
+ src/calls-contacts-row.c | 121 +++++++++++++++++++++++++++------------
+ src/calls-contacts-row.h |  14 +++--
+ src/style.css            |   6 ++
+ src/ui/contacts-box.ui   |  40 ++++++++++---
+ src/ui/contacts-row.ui   |   9 ++-
+ 6 files changed, 207 insertions(+), 93 deletions(-)
+
+diff --git a/src/calls-contacts-box.c b/src/calls-contacts-box.c
+index 9f6ac64..7b54f1c 100644
+--- a/src/calls-contacts-box.c
++++ b/src/calls-contacts-box.c
+@@ -44,7 +44,8 @@ struct _CallsContactsBox {
+ 
+   GtkWidget        *search_entry;
+   GtkWidget        *contacts_frame;
+-  GtkWidget        *contacts_listbox;
++  GtkWidget        *contacts_stack;
++  GtkWidget        *contacts_listview;
+   GtkWidget        *placeholder_empty;
+ 
+   GListStore       *contacts_list;
+@@ -332,25 +333,57 @@ adjust_style (CallsContactsBox *self, GtkWidget *widget)
+ 
+   if (gtk_widget_get_mapped (widget)) {
+     gtk_widget_set_vexpand (self->contacts_frame, TRUE);
+-    gtk_widget_add_css_class (self->contacts_listbox, "no-background");
+   } else {
+     gtk_widget_set_vexpand (self->contacts_frame, FALSE);
+-    gtk_widget_remove_css_class (self->contacts_listbox, "no-background");
+   }
+ }
+ 
++/* spacewar: factoria de GtkListView. El GtkListBox creaba una fila (avatar +
++ * boton por numero) por CADA acierto del filtro; con miles de individuos,
++ * buscar congelaba el bucle principal segundos enteros (medido en epo2 con
++ * 51.1, 2026-12-12). GtkListView solo construye las filas visibles y las
++ * reutiliza (bind/unbind), igual que gnome-contacts. */
+ static void
+-header_cb (GtkListBoxRow *row,
+-           GtkListBoxRow *before)
++contacts_factory_setup (GtkSignalListItemFactory *factory,
++                        GtkListItem              *item,
++                        gpointer                  unused)
+ {
+-  if (!before) {
+-    gtk_list_box_row_set_header (row, NULL);
+-    return;
+-  }
++  GtkWidget *row = calls_contacts_row_new ();
++
++  gtk_widget_add_css_class (row, "contact-list-row");
++  gtk_list_item_set_child (item, row);
++}
++
++static void
++contacts_factory_bind (GtkSignalListItemFactory *factory,
++                       GtkListItem              *item,
++                       gpointer                  unused)
++{
++  CallsContactsRow *row = CALLS_CONTACTS_ROW (gtk_list_item_get_child (item));
++
++  calls_contacts_row_bind_item (row,
++                                FOLKS_INDIVIDUAL (gtk_list_item_get_item (item)));
++}
++
++static void
++contacts_factory_unbind (GtkSignalListItemFactory *factory,
++                         GtkListItem              *item,
++                         gpointer                  unused)
++{
++  CallsContactsRow *row = CALLS_CONTACTS_ROW (gtk_list_item_get_child (item));
+ 
++  calls_contacts_row_unbind_item (row);
++}
+ 
+-  if (!gtk_list_box_row_get_header (row))
+-    gtk_list_box_row_set_header (row, gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
++/* spacewar: mostrar la pagina "empty" cuando el filtro no da resultados. */
++static void
++filtered_nitems_cb (GtkFilterListModel    *model,
++                    GParamSpec            *pspec,
++                    CallsContactsBox      *self)
++{
++  gtk_stack_set_visible_child_name (GTK_STACK (self->contacts_stack),
++                                    g_list_model_get_n_items (G_LIST_MODEL (model)) > 0
++                                    ? "list" : "empty");
+ }
+ 
+ static void
+@@ -447,7 +480,8 @@ calls_contacts_box_class_init (CallsContactsBoxClass *klass)
+ 
+   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/contacts-box.ui");
+   gtk_widget_class_bind_template_child (widget_class, CallsContactsBox, child);
+-  gtk_widget_class_bind_template_child (widget_class, CallsContactsBox, contacts_listbox);
++  gtk_widget_class_bind_template_child (widget_class, CallsContactsBox, contacts_stack);
++  gtk_widget_class_bind_template_child (widget_class, CallsContactsBox, contacts_listview);
+   gtk_widget_class_bind_template_child (widget_class, CallsContactsBox, contacts_frame);
+   gtk_widget_class_bind_template_child (widget_class, CallsContactsBox, search_entry);
+   gtk_widget_class_bind_template_child (widget_class, CallsContactsBox, placeholder_empty);
+@@ -477,33 +511,31 @@ calls_contacts_box_init (CallsContactsBox *self)
+   self->search_filter = gtk_custom_filter_new ((GtkCustomFilterFunc) contacts_filter_func, self, NULL);
+   filtered_contacts = gtk_filter_list_model_new (G_LIST_MODEL (sorted_contacts), GTK_FILTER (g_object_ref (self->search_filter)));
+ 
+-  // Filtrar a plazos en vez de reevaluar y reconstruir todas las filas de una
+-  // tacada en cada pulsacion.
+-  //
+-  // Con 2556 contactos, escribir en el buscador congela el bucle principal
+-  // hasta ~25 s por tecla en un telefono (Snapdragon 732G): el coste escala con
+-  // el numero de resultados, no con el total barrido, porque GtkListBox crea una
+-  // fila (avatar + un boton por numero) por cada acierto que llega del modelo.
+-  //
+-  // GtkFilterListModel filtra de una tacada salvo que se le pida lo contrario.
+-  // Con `incremental`, GTK reparte el trabajo en ratos ociosos (tandas de 512
+-  // items por idle): el mismo trabajo total, pero la interfaz sigue viva y los
+-  // resultados van apareciendo en vez de congelarse hasta el final.
+-  //
+-  // Mismo parche que arreglo gnome-contacts (0002-incremental, medido en vivo:
+-  // el congelado bajo de ~1050 ms a ~340 ms por pulsacion).
+-  gtk_filter_list_model_set_incremental (filtered_contacts, TRUE);
+-
+-  gtk_list_box_bind_model (GTK_LIST_BOX (self->contacts_listbox),
+-                           G_LIST_MODEL (filtered_contacts),
+-                           (GtkListBoxCreateWidgetFunc) calls_contacts_row_new,
+-                           NULL,
+-                           NULL);
+-
+-  gtk_list_box_set_header_func (GTK_LIST_BOX (self->contacts_listbox),
+-                                (GtkListBoxUpdateHeaderFunc) header_cb,
+-                                NULL,
+-                                NULL);
++  /* spacewar: sin FilterListModel incremental: en un GtkListView con filas
++   * reutilizables el coste ya esta acotado (solo lo visible), y el incremental
++   * exige set_watch_items que aqui no se usa. El filtro por indice
++   * precalculado (0003) hace cada reevaluar barato. */
++
++  {
++    GtkListItemFactory *factory = gtk_signal_list_item_factory_new ();
++
++    g_signal_connect (factory, "setup", G_CALLBACK (contacts_factory_setup), NULL);
++    g_signal_connect (factory, "bind", G_CALLBACK (contacts_factory_bind), NULL);
++    g_signal_connect (factory, "unbind", G_CALLBACK (contacts_factory_unbind), NULL);
++    gtk_list_view_set_factory (GTK_LIST_VIEW (self->contacts_listview), factory);
++  }
++
++  /* spacewar: en GTK 4.22 gtk_list_view_set_model pide un GtkSelectionModel
++   * (como el ContactSelectionModel de gnome-contacts). Sin seleccion: uno
++   * solo, y la lista se pinta entera. */
++  {
++    GtkSelectionModel *selection = GTK_SELECTION_MODEL (gtk_single_selection_new (G_LIST_MODEL (filtered_contacts)));
++
++    gtk_list_view_set_model (GTK_LIST_VIEW (self->contacts_listview), selection);
++  }
++
++  g_signal_connect (filtered_contacts, "notify::n-items",
++                    G_CALLBACK (filtered_nitems_cb), self);
+ 
+   g_signal_connect_swapped (self->placeholder_empty, "map", G_CALLBACK (adjust_style), self);
+   g_signal_connect_swapped (self->placeholder_empty, "unmap", G_CALLBACK (adjust_style), self);
+diff --git a/src/calls-contacts-row.c b/src/calls-contacts-row.c
+index c30cce0..81b0783 100644
+--- a/src/calls-contacts-row.c
++++ b/src/calls-contacts-row.c
+@@ -17,7 +17,7 @@
+ #include "calls-contacts-provider.h"
+ 
+ struct _CallsContactsRow {
+-  GtkListBoxRow    parent_instance;
++  GtkBox           parent_instance;
+ 
+   GtkWidget       *avatar;
+   GtkWidget       *title;
+@@ -27,9 +27,16 @@ struct _CallsContactsRow {
+   gint             n_phonenumbers;
+ 
+   FolksIndividual *item;
++
++  /* spacewar: ids para desatar la fila al reutilizarla en el ListView. */
++  gulong           notify_phone_id;
++  gulong           notify_avatar_id;
++  gulong           notify_fav_id;
++  GBinding        *bind_name_title;
++  GBinding        *bind_name_avatar;
+ };
+ 
+-G_DEFINE_TYPE (CallsContactsRow, calls_contacts_row, GTK_TYPE_LIST_BOX_ROW)
++G_DEFINE_TYPE (CallsContactsRow, calls_contacts_row, GTK_TYPE_BOX)
+ 
+ 
+ static void
+@@ -76,9 +83,8 @@ phone_numbers_changed_cb (CallsContactsRow *self)
+   phone_iter = gee_iterable_iterator (GEE_ITERABLE (phone_numbers));
+ 
+   while (gee_iterator_next (phone_iter)) {
+-    /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
+-     * antes era transfer full y el autoptr la liberaba: doble unref y
+-     * uso de memoria libre (basura en pantalla). */
++    /* libgee 0.20: iterator_get PRESTA la referencia (antes la daba).
++     * Con g_autoptr hacia doble unref y liberaba detalles vivos. */
+     FolksAbstractFieldDetails *detail = gee_iterator_get (phone_iter);
+ 
+     if (FOLKS_IS_PHONE_FIELD_DETAILS (detail)) {
+@@ -165,7 +171,7 @@ calls_contacts_row_dispose (GObject *object)
+ {
+   CallsContactsRow *self = CALLS_CONTACTS_ROW (object);
+ 
+-  g_clear_object (&self->item);
++  calls_contacts_row_unbind_item (self);
+ 
+   G_OBJECT_CLASS (calls_contacts_row_parent_class)->dispose (object);
+ }
+@@ -191,52 +197,93 @@ static void
+ calls_contacts_row_init (CallsContactsRow *self)
+ {
+   gtk_widget_init_template (GTK_WIDGET (self));
++
++  /* El boton de favorito pertenece a la fila (no al individuo): se conecta una
++   * sola vez. favorite_toggled_cb actua sobre el individuo atado en ese momento. */
++  g_signal_connect_object (self->favorite,
++                           "clicked",
++                           G_CALLBACK (favorite_toggled_cb),
++                           self, G_CONNECT_SWAPPED);
+ }
+ 
+ GtkWidget *
+-calls_contacts_row_new (FolksIndividual *item)
++calls_contacts_row_new (void)
+ {
+-  CallsContactsRow *self;
+-
+-  g_return_val_if_fail (FOLKS_IS_INDIVIDUAL (item), NULL);
++  return g_object_new (CALLS_TYPE_CONTACTS_ROW, NULL);
++}
+ 
+-  self = g_object_new (CALLS_TYPE_CONTACTS_ROW, NULL);
+-  self->item = g_object_ref (item);
++/* spacewar: ata un individuo a la fila (bind de la factoria del ListView).
++ * Conecta los notifies y los bindings del individuo; todo se deshace en
++ * calls_contacts_row_unbind_item() para poder reutilizar la fila. */
++void
++calls_contacts_row_bind_item (CallsContactsRow *self,
++                              FolksIndividual  *item)
++{
++  g_return_if_fail (CALLS_IS_CONTACTS_ROW (self));
++  g_return_if_fail (FOLKS_IS_INDIVIDUAL (item));
+ 
+-  g_object_bind_property (item, "display-name",
+-                          self->title, "label",
+-                          G_BINDING_SYNC_CREATE);
++  g_assert (self->item == NULL);
+ 
+-  g_object_bind_property (item, "display-name",
+-                          self->avatar, "text",
+-                          G_BINDING_SYNC_CREATE);
++  self->item = g_object_ref (item);
+ 
+-  g_signal_connect_object (item,
+-                           "notify::phone-numbers",
+-                           G_CALLBACK (phone_numbers_changed_cb),
+-                           self, G_CONNECT_SWAPPED);
++  self->bind_name_title = g_object_bind_property (item, "display-name",
++                                                  self->title, "label",
++                                                  G_BINDING_SYNC_CREATE);
+ 
+-  g_signal_connect_object (item,
+-                           "notify::avatar",
+-                           G_CALLBACK (avatar_changed_cb),
+-                           self, G_CONNECT_SWAPPED);
++  self->bind_name_avatar = g_object_bind_property (item, "display-name",
++                                                   self->avatar, "text",
++                                                   G_BINDING_SYNC_CREATE);
+ 
+-  g_signal_connect_object (self->favorite,
+-                           "clicked",
+-                           G_CALLBACK (favorite_toggled_cb),
+-                           self, G_CONNECT_SWAPPED);
++  self->notify_phone_id = g_signal_connect_object (item,
++                                                   "notify::phone-numbers",
++                                                   G_CALLBACK (phone_numbers_changed_cb),
++                                                   self, G_CONNECT_SWAPPED);
+ 
+-  g_signal_connect_object (item,
+-                           "notify::is-favourite",
+-                           G_CALLBACK (favorite_changed_cb),
+-                           self, G_CONNECT_SWAPPED);
++  self->notify_avatar_id = g_signal_connect_object (item,
++                                                    "notify::avatar",
++                                                    G_CALLBACK (avatar_changed_cb),
++                                                    self, G_CONNECT_SWAPPED);
+ 
+-  favorite_update (self);
++  self->notify_fav_id = g_signal_connect_object (item,
++                                                 "notify::is-favourite",
++                                                 G_CALLBACK (favorite_changed_cb),
++                                                 self, G_CONNECT_SWAPPED);
+ 
+   avatar_changed_cb (self);
+   phone_numbers_changed_cb (self);
++  favorite_update (self);
++}
++
++/* spacewar: desata el individuo (unbind de la factoria del ListView). La fila
++ * queda vacia y lista para reutilizar con otro contacto. */
++void
++calls_contacts_row_unbind_item (CallsContactsRow *self)
++{
++  g_return_if_fail (CALLS_IS_CONTACTS_ROW (self));
+ 
+-  return GTK_WIDGET (self);
++  if (self->item == NULL)
++    return;
++
++  g_clear_object (&self->bind_name_title);
++  g_clear_object (&self->bind_name_avatar);
++  if (self->notify_phone_id)
++    g_signal_handler_disconnect (self->item, self->notify_phone_id);
++  if (self->notify_avatar_id)
++    g_signal_handler_disconnect (self->item, self->notify_avatar_id);
++  if (self->notify_fav_id)
++    g_signal_handler_disconnect (self->item, self->notify_fav_id);
++
++  self->notify_phone_id = 0;
++  self->notify_avatar_id = 0;
++  self->notify_fav_id = 0;
++
++  g_object_unref (self->item);
++  self->item = NULL;
++
++  /* Volver al estado inicial: iniciales en vez de foto, sin nombre ni numeros. */
++  adw_avatar_set_custom_image (ADW_AVATAR (self->avatar), NULL);
++  adw_avatar_set_text (ADW_AVATAR (self->avatar), NULL);
++  gtk_label_set_text (GTK_LABEL (self->title), NULL);
+ }
+ 
+ 
+@@ -246,4 +293,4 @@ calls_contacts_row_get_item (CallsContactsRow *self)
+   g_return_val_if_fail (CALLS_IS_CONTACTS_ROW (self), NULL);
+ 
+   return self->item;
+-}
++}
+\ No newline at end of file
+diff --git a/src/calls-contacts-row.h b/src/calls-contacts-row.h
+index 11464c8..fc8912e 100644
+--- a/src/calls-contacts-row.h
++++ b/src/calls-contacts-row.h
+@@ -19,9 +19,15 @@ G_BEGIN_DECLS
+ 
+ #define CALLS_TYPE_CONTACTS_ROW (calls_contacts_row_get_type ())
+ 
+-G_DECLARE_FINAL_TYPE (CallsContactsRow, calls_contacts_row, CALLS, CONTACTS_ROW, GtkListBoxRow)
++/* spacewar: fila reutilizable de GtkListView (antes GtkListBoxRow). Se crea
++ * vacia con calls_contacts_row_new() y se le ata/desata un individuo con
++ * bind/unbind, como hace la factoria de gnome-contacts. */
++G_DECLARE_FINAL_TYPE (CallsContactsRow, calls_contacts_row, CALLS, CONTACTS_ROW, GtkBox)
+ 
+-GtkWidget       *calls_contacts_row_new      (FolksIndividual  *item);
+-FolksIndividual *calls_contacts_row_get_item (CallsContactsRow *self);
++GtkWidget       *calls_contacts_row_new          (void);
++void             calls_contacts_row_bind_item    (CallsContactsRow *self,
++                                                  FolksIndividual  *item);
++void             calls_contacts_row_unbind_item  (CallsContactsRow *self);
++FolksIndividual *calls_contacts_row_get_item     (CallsContactsRow *self);
+ 
+-G_END_DECLS
++G_END_DECLS
+\ No newline at end of file
+diff --git a/src/style.css b/src/style.css
+index 21f4853..2fb50c2 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -28,3 +28,9 @@ keypad > grid > button, .dial-button, .delete-button .rounded-button {
+ .no-background {
+   background: none;
+ }
++
++/* spacewar: separador entre filas del ListView de contactos (antes lo hacia
++ * el header de cada GtkListBoxRow). */
++.contact-list-row {
++  border-bottom: 1px solid alpha(@window_fg_color, 0.12);
++}
+diff --git a/src/ui/contacts-box.ui b/src/ui/contacts-box.ui
+index 8467a1a..a254052 100644
+--- a/src/ui/contacts-box.ui
++++ b/src/ui/contacts-box.ui
+@@ -40,16 +40,40 @@
+                     <child>
+                       <object class="GtkFrame" id="contacts_frame">
+                         <property name="child">
+-                          <object class="GtkListBox" id="contacts_listbox">
+-                            <child type="placeholder">
+-                              <object class="AdwStatusPage" id="placeholder_empty">
+-                                <property name="icon_name">edit-find-symbolic</property>
+-                                <property name="title" translatable="yes">No Contacts Found</property>
++                          <!-- spacewar: GtkStack en vez del placeholder del
++                               GtkListBox (que no existe en GtkListView): pagina
++                               "empty" cuando el filtro no da resultados. -->
++                          <object class="GtkStack" id="contacts_stack">
++                            <property name="transition-type">none</property>
++                            <child>
++                              <object class="GtkStackPage">
++                                <property name="name">empty</property>
++                                <property name="child">
++                                  <object class="AdwStatusPage" id="placeholder_empty">
++                                    <property name="icon_name">edit-find-symbolic</property>
++                                    <property name="title" translatable="yes">No Contacts Found</property>
++                                  </object>
++                                </property>
++                              </object>
++                            </child>
++                            <child>
++                              <object class="GtkStackPage">
++                                <property name="name">list</property>
++                                <property name="child">
++                                  <object class="GtkScrolledWindow">
++                                    <property name="hexpand">True</property>
++                                    <property name="vexpand">True</property>
++                                    <child>
++                                      <object class="GtkListView" id="contacts_listview">
++                                        <style>
++                                          <class name="contact-list"/>
++                                        </style>
++                                      </object>
++                                    </child>
++                                  </object>
++                                </property>
+                               </object>
+                             </child>
+-                            <style>
+-                              <class name="boxed-list"/>
+-                            </style>
+                           </object>
+                         </property>
+                       </object>
+diff --git a/src/ui/contacts-row.ui b/src/ui/contacts-row.ui
+index 72259e9..4a58af9 100644
+--- a/src/ui/contacts-row.ui
++++ b/src/ui/contacts-row.ui
+@@ -1,9 +1,8 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <interface>
+-  <template class="CallsContactsRow" parent="GtkListBoxRow">
+-    <property name="activatable">False</property>
+-    <property name="selectable">False</property>
+-    <property name="child">
++  <template class="CallsContactsRow" parent="GtkBox">
++    <property name="orientation">vertical</property>
++    <child>
+       <object class="GtkGrid" id="grid">
+         <property name="margin-start">6</property>
+         <property name="margin-end">6</property>
+@@ -54,6 +53,6 @@
+           </object>
+         </child>
+       </object>
+-    </property>
++    </child>
+   </template>
+ </interface>
+-- 
+2.43.0
+
