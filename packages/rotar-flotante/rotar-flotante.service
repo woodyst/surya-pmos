@@ -1,0 +1,14 @@
+[Unit]
+Description=Botón flotante para rotar la pantalla con el giro bloqueado
+# gnome-session/phosh alcanza graphical-session.target al iniciar la sesión gráfica
+After=graphical-session.target
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/rotar-flotante
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,51 @@
+# rotar-flotante — botón flotante para rotar la pantalla con el giro bloqueado (como Android).
+# Con el giro automático parado (bloqueo interno de phosh), al girar el móvil aparece un botón
+# flotante (gtk4-layer-shell) que rota la pantalla a mano; el bloqueo sigue puesto.
+#
+# FUNCIONA CON PHOSH SIN PARCHEAR (phosh upstream sirve org.gnome.Mutter.DisplayConfig y el sensor
+# es de iio-sensor-proxy upstream): apto para publicar. No publicado todavía (decisión del usuario,
+# 2026-12-10); falta probarlo con phosh upstream y generalizar scripts/99-giro-flotante.sh (está
+# escrito para spacewar: rsync a ia, pmaports/temp, MOVIL=phone).
+#
+# spacewar (2026-11-22): diseño en docs/GIRO-FLOTANTE.md, compila scripts/99-giro-flotante.sh.
+# ⚠️ 2026-12-10: era phosh-plugin-rotar (complemento de phosh) pero phosh/phosh de este móvil
+# crasheaban alrededor de los complementos; se sacó a proceso propio (servicio de usuario) para
+# que un fallo aquí no tumble la sesión. pkgrel=100 por convención: así una actualización no lo
+# sustituye en silencio.
+pkgname=rotar-flotante
+pkgver=1
+pkgrel=100
+pkgdesc="Botón flotante para rotar la pantalla cuando el giro automático está bloqueado"
+arch="all"
+license="GPL-3.0-only"
+url="https://gitlab.gnome.org/World/Phosh/phosh"
+depends="gtk4.0 gtk4-layer-shell iio-sensor-proxy"
+# ⚠️ 2026-12-10: iio-sensor-proxy NO lo arrastra phosh en pmOS: sin él no hay orientación y el
+# botón no sale. phosh NO necesita parche alguno: GetCurrentState/ApplyMonitorsConfig los sirve
+# phosh upstream (src/monitor-manager.c) y el sensor es de iio-sensor-proxy upstream.
+makedepends="
+	gtk4.0-dev
+	gtk4-layer-shell-dev
+	meson
+	"
+source="
+	rotar-flotante.c
+	meson.build
+	rotar-flotante.service
+	"
+options="!check"
+
+build() {
+	abuild-meson . output
+	meson compile -C output
+}
+
+package() {
+	DESTDIR="$pkgdir" meson install --no-rebuild -C output
+}
+
+sha512sums="
+a68365b57614d55a078abfc40502c8b61a593c1e06c862ea477a0cbe749d7e3fa4e5c6b9152240795b7722dc4e69818e7c03c827f56813a202abc9e79b51696b  rotar-flotante.c
+08cb3b4f52eabf2123706f99d7672f6f804e12ee5ee530fb57d3eea04ddb062be65a0052a040659373a6e90a301ad3097d5e97fbac7e6aeae375311710f2f5da  meson.build
+9f45234ccc6fb96b9c0d5ee3b1af75920bf0f215af3934b188926fea202f6076070222c9b673804d4cb1813f9e0d15c2c879161a36eac8d1b89ebce09a4bf05b  rotar-flotante.service
+"
